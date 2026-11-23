@@ -1,10 +1,33 @@
 """Chatterbox model loading, precision and VRAM handling."""
 
+import ctypes
+import ctypes.util
+import gc
 import logging
 
 import torch
 
 _LOGGER = logging.getLogger(__name__)
+
+try:
+    _LIBC = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+    _MALLOC_TRIM = _LIBC.malloc_trim
+except (OSError, AttributeError):  # not glibc
+    _MALLOC_TRIM = None
+
+
+def release_memory() -> None:
+    """Return freed host and VRAM memory to the system.
+
+    The weights load on the CPU and move to the GPU, which frees their CPU
+    copies, but glibc keeps the freed pages in its heap. Measured on Turbo
+    bfloat16 that is ~1.6 GiB of RSS until malloc_trim hands it back.
+    """
+    gc.collect()
+    if _MALLOC_TRIM is not None:
+        _MALLOC_TRIM(0)
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 MODELS = ("standard", "turbo", "nano")
 DTYPES = {

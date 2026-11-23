@@ -11,7 +11,7 @@ from wyoming.server import AsyncServer
 
 from . import __version__
 from .handler import ChatterboxEventHandler
-from .model import DTYPES, MODELS, SDPA_BACKENDS, configure_sdpa, load_model, prepare_voice
+from .model import DTYPES, MODELS, SDPA_BACKENDS, configure_sdpa, load_model, prepare_voice, release_memory
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,6 +108,7 @@ async def run_server(args, voice_ref: str):
     _LOGGER.info("Preparing voice: %s", voice_ref)
     prepare_voice(model, voice_ref)
     _ = model.generate("Ready.")
+    release_memory()
 
     _LOGGER.info("Starting server at %s (volume boost: %.1fx)", args.uri, args.volume_boost)
 
