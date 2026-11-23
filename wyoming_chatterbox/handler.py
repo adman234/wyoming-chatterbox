@@ -102,22 +102,24 @@ class ChatterboxEventHandler(AsyncEventHandler):
             # The model shares voice state between calls, so only one request
             # generates at a time.
             loop = asyncio.get_running_loop()
-            try:
-                async with self.generate_lock:
+            async with self.generate_lock:
+                try:
                     try:
                         for sentence in split_sentences(text):
                             wav_tensor = await loop.run_in_executor(
                                 None, self.model.generate, sentence
                             )
                             await self._write_audio(wav_tensor)
-                    finally:
-                        # hand activation, kv cache and host memory back between requests
-                        release_memory()
-            except Exception:
-                # still close the stream, or the client waits for audio forever
-                _LOGGER.exception("Synthesis failed: %s", text)
+                    except Exception:
+                        # still close the stream, or the client waits for audio forever
+                        _LOGGER.exception("Synthesis failed: %s", text)
 
-            await self.write_event(AudioStop().event())
+                    await self.write_event(AudioStop().event())
+                finally:
+                    # Hand activation, kv cache and host memory back between
+                    # requests. It takes ~100 ms, so it runs after AudioStop
+                    # (the client isn't kept waiting) and off the event loop.
+                    await loop.run_in_executor(None, release_memory)
             _LOGGER.info("Synthesis complete")
             return True
 
