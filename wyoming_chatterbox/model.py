@@ -147,7 +147,8 @@ def prepare_voice(model, voice_ref: str) -> None:
 
     Voice preparation runs the S3 speech tokenizer, the CAMPPlus speaker
     encoder and the voice encoder. Generation never uses them again, so they
-    move to the CPU (about 500 MiB). The CAMPPlus embedding also comes back
+    are dropped (about 500 MiB; moving them to the CPU only shifted that into
+    host RAM). The CAMPPlus embedding also comes back
     with its autograd graph attached, which keeps about 270 MiB of activations
     alive, so it is detached. Changing the voice afterwards needs a restart.
     """
@@ -159,12 +160,11 @@ def prepare_voice(model, voice_ref: str) -> None:
             gen[key] = gen[key].detach()
 
     # safe because load_model pointed S3Gen's device and dtype at the vocoder
-    model.s3gen.tokenizer.to("cpu")
-    model.s3gen.speaker_encoder.to("cpu")
-    model.ve.to("cpu")
+    model.s3gen.tokenizer = None
+    model.s3gen.speaker_encoder = None
+    model.ve = None
 
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    release_memory()
 
 
 def apply_sdpa_flags_to_perceiver(t3: torch.nn.Module) -> None:
