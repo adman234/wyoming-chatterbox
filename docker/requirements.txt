@@ -11,11 +11,11 @@ s3tokenizer==0.3.0
 pykakasi==2.3.0
 conformer==0.3.2
 safetensors==0.8.0
-transformers==4.46.3
+transformers==5.10.0
 pyloudnorm==0.2.0
 spacy-pkuseg==1.0.1
 resemble-perth==1.0.1
-diffusers==0.29.0
+diffusers==0.38.0
 soundfile==0.14.0
 optree==0.20.0
 wyoming==1.10.2
