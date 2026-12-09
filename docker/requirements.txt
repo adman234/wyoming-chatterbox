@@ -15,7 +15,7 @@ transformers==4.46.3
 pyloudnorm==0.2.0
 spacy-pkuseg==1.0.1
 resemble-perth==1.0.1
-diffusers==0.29.0
+diffusers==0.38.0
 soundfile==0.14.0
 optree==0.20.0
 wyoming==1.10.2
