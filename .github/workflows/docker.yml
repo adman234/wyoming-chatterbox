@@ -35,6 +35,7 @@ jobs:
             cuda: cu126
             suffix: '-pascal'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       # the cuda torch stack is several gb; the stock runner runs out of disk without this
       - name: free disk space
