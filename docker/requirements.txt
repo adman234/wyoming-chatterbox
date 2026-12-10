@@ -12,7 +12,7 @@ pykakasi==2.3.0
 conformer==0.3.2
 safetensors==0.8.0
 # transformers 5.10 (and some later 5.x releases) imports torch.distributed.checkpoint.hf_storage, which needs torch 2.8;
-# 5.12 does not, so it works with the torch 2.7.1 pin in the Dockerfile
+# 5.12 does not (it also works with the torch 2.11 pin in the Dockerfile)
 transformers==5.12.0
 pyloudnorm==0.2.0
 spacy-pkuseg==1.0.1
