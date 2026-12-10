@@ -4,7 +4,7 @@ FROM python:3.11-slim
 ARG TORCH_CUDA=cu128
 # torchvision and torchaudio must match torch exactly; Renovate updates all three in one PR.
 # renovate: datasource=pypi depName=torch
-ARG TORCH_VERSION=2.7.1
+ARG TORCH_VERSION=2.13.0
 # renovate: datasource=pypi depName=torchvision
 ARG TORCHVISION_VERSION=0.22.1
 # renovate: datasource=pypi depName=torchaudio
