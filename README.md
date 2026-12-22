@@ -11,7 +11,7 @@ it for Unraid and cuts its GPU memory use. It is not intended to be merged back 
 ## What is different from upstream
 
 - **Prebuilt image** at `ghcr.io/adman234/wyoming-chatterbox`, and an Unraid template.
-- **PyTorch 2.7.1 with CUDA 12.8**, so RTX 50 series (Blackwell) cards work. The host
+- **PyTorch 2.11 with CUDA 12.8**, so RTX 50 series (Blackwell) cards work. The host
   needs NVIDIA driver 570 or newer.
 - **Pascal image** (`ghcr.io/adman234/wyoming-chatterbox:pascal`): the same code built with
   CUDA 12.6 for GTX 10 series cards, which the default image has no kernels for. It is

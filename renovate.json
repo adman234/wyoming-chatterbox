@@ -2,5 +2,37 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>adman234/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "2.11 is the last torch built for CUDA 12.8, which the default image needs. Lift these three together when moving to a newer CUDA index.",
+      "matchPackageNames": ["torch", "torchaudio"],
+      "allowedVersions": "<=2.11.0"
+    },
+    {
+      "description": "torchvision 0.26 is the release that matches torch 2.11",
+      "matchPackageNames": ["torchvision"],
+      "allowedVersions": "<0.27"
+    },
+    {
+      "description": "chatterbox needs numpy 1.x: turbo's loudness normalisation breaks under numpy 2",
+      "matchPackageNames": ["numpy"],
+      "allowedVersions": "<2"
+    },
+    {
+      "description": "transformers 5.40 removes the past_key_values argument that chatterbox passes to its GPT-2 and Llama models",
+      "matchPackageNames": ["transformers"],
+      "allowedVersions": "<5.40"
+    },
+    {
+      "description": "chatterbox pins librosa 0.11, and librosa 1.x needs numpy 2",
+      "matchPackageNames": ["librosa"],
+      "allowedVersions": "<1"
+    },
+    {
+      "description": "numpy 1.26 has no wheels for Python 3.13 or newer, so Python moves only together with numpy",
+      "matchPackageNames": ["python"],
+      "allowedVersions": "<3.13"
+    }
   ]
 }
