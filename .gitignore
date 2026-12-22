@@ -22,3 +22,6 @@ ENV/
 # os
 .DS_Store
 Thumbs.db
+
+# models downloaded by tests/speech_test.sh
+hf-cache/

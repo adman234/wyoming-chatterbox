@@ -2,27 +2,43 @@ name: docker
 
 on:
   push:
-    branches: ["**"]
+    branches: [master]
     tags: ["v*"]
+  pull_request:
   # weekly rebuild so :latest and :pascal pick up security fixes in the python:3.11-slim base image.
   # layers come from the registry cache, so if the base image hasn't changed nothing is re-downloaded.
   schedule:
     - cron: "28 5 * * 2"
+  # run by hand on a branch to publish an image of it, e.g. to try on a GPU
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
-  group: docker-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -r tests/requirements.txt wyoming numpy pyloudnorm -c docker/requirements.txt
+      - run: python -m pytest tests
+
   build:
+    needs: test
+    permissions:
+      contents: read
+      packages: write
     # default: CUDA 12.8 (RTX 20xx up to RTX 50xx); pascal: CUDA 12.6 (also GTX 10xx, not for RTX 50xx)
     strategy:
       fail-fast: false
@@ -35,7 +51,7 @@ jobs:
             cuda: cu126
             suffix: '-pascal'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       # the cuda torch stack is several gb; the stock runner runs out of disk without this
       - name: free disk space
@@ -47,19 +63,47 @@ jobs:
           haskell: true
           large-packages: false
           docker-images: true
-          swap-storage: true
+          swap-storage: false
 
       - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v4
 
+      # built into the local docker first: nothing is published until it has spoken
+      - name: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: |
+            TORCH_CUDA=${{ matrix.cuda }}
+          load: true
+          tags: speech-test
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache${{ matrix.suffix }}
+
+      - name: cache the nano model
+        uses: actions/cache@v6
+        with:
+          path: hf-cache
+          key: hf-nano-1
+
+      - name: speech test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r tests/requirements.txt wyoming==$(sed -n 's/^wyoming==//p' docker/requirements.txt)
+          PYTHON="$RUNNER_TEMP/venv/bin/python" tests/speech_test.sh speech-test
+          # the container wrote the cache as root
+          sudo chown -R "$USER" hf-cache
+
       - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - id: meta
+        if: github.event_name != 'pull_request'
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
@@ -72,7 +116,10 @@ jobs:
             type=semver,pattern={{version}},suffix=${{ matrix.suffix }}
             type=sha,suffix=${{ matrix.suffix }}
 
-      - uses: docker/build-push-action@v7
+      # the same build again, from the builder's cache
+      - name: publish
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64

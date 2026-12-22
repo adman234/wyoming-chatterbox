@@ -36,7 +36,7 @@ RUN pip install --no-cache-dir \
 # install chatterbox-tts with --no-deps to prevent it from clobbering the torch stack,
 # then manually satisfy its remaining deps.
 # pinned to an upstream commit: the pypi 0.1.7 release has no chatterbox-nano support.
-# its remaining dependencies (and wyoming) are pinned in docker/requirements.txt
+# its remaining dependencies (and wyoming) are in docker/requirements.in, locked in requirements.txt
 ARG CHATTERBOX_REF=5de7a54aa4e5e2baadb0182dde554908b48b85c2
 COPY docker/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --no-deps "https://github.com/resemble-ai/chatterbox/archive/${CHATTERBOX_REF}.tar.gz" && \

@@ -1,0 +1,5 @@
+# Never installed from PyPI: the Dockerfile installs these from the CUDA wheel index first.
+# The marker is never true, which leaves them out of requirements.txt.
+torch ; sys_platform == 'never'
+torchaudio ; sys_platform == 'never'
+torchvision ; sys_platform == 'never'
