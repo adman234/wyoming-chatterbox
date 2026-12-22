@@ -3,7 +3,21 @@
   "extends": [
     "local>adman234/renovate-config"
   ],
+  "pip-compile": {
+    "managerFilePatterns": ["/^docker/requirements\\.txt$/"]
+  },
+  "lockFileMaintenance": {
+    "description": "refresh the indirect dependencies in docker/requirements.txt once a month",
+    "enabled": true,
+    "schedule": ["on the first day of the month"]
+  },
   "packageRules": [
+    {
+      "description": "docker/requirements.txt is generated from requirements.in by the pip-compile manager",
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["docker/**"],
+      "enabled": false
+    },
     {
       "description": "2.11 is the last torch built for CUDA 12.8, which the default image needs. Lift these three together when moving to a newer CUDA index.",
       "matchPackageNames": ["torch", "torchaudio"],
