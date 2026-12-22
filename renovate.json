@@ -11,7 +11,14 @@
     "enabled": true,
     "schedule": ["on the first day of the month"]
   },
+  "platformAutomerge": false,
   "packageRules": [
+    {
+      "description": "Minor and patch updates merge automatically once the docker workflow (unit tests, image builds, speech test) passes. Left for review: Python, and what can break speech only on a GPU, which CI does not have",
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchPackageNames": ["!torch", "!torchvision", "!torchaudio", "!transformers", "!diffusers", "!python"],
+      "automerge": true
+    },
     {
       "description": "docker/requirements.txt is generated from requirements.in by the pip-compile manager",
       "matchManagers": ["pip_requirements"],
