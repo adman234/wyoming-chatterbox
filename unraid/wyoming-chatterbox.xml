@@ -13,7 +13,7 @@
 &#xD;
 Requires an NVIDIA GPU with 4GB+ VRAM and the Nvidia-Driver plugin. First start downloads about 3.5GB of model weights into the cache path.&#xD;
 &#xD;
-Put your reference WAV in the voice path as reference.wav (or change --voice-ref in Post Arguments).&#xD;
+Put your reference WAV in the voice path as reference.wav (or change --voice-ref in Post Arguments). Other WAV files in that folder become extra voices.&#xD;
 &#xD;
 To use less VRAM, add to Post Arguments: --dtype bfloat16 and --s3gen-dtype bfloat16 (half precision), and/or --model turbo or --model nano (smaller, faster models). The first start of a new model downloads 3-4GB with no progress shown in the log.</Overview>
   <Category>HomeAutomation: Tools:</Category>
@@ -21,7 +21,7 @@ To use less VRAM, add to Post Arguments: --dtype bfloat16 and --s3gen-dtype bflo
   <TemplateURL>https://raw.githubusercontent.com/adman234/wyoming-chatterbox/master/unraid/wyoming-chatterbox.xml</TemplateURL>
   <Icon>https://brands.home-assistant.io/wyoming/icon.png</Icon>
   <ExtraParams>--runtime=nvidia</ExtraParams>
-  <PostArgs>--uri tcp://0.0.0.0:10800 --voice-ref /voice/reference.wav --volume-boost 3.0 --device cuda</PostArgs>
+  <PostArgs>--uri tcp://0.0.0.0:10800 --voice-ref /voice/reference.wav --device cuda</PostArgs>
   <CPUset/>
   <DonateText/>
   <DonateLink/>
@@ -29,6 +29,8 @@ To use less VRAM, add to Post Arguments: --dtype bfloat16 and --s3gen-dtype bflo
   <Config Name="Wyoming Port" Target="10800" Default="10800" Mode="tcp" Description="Wyoming protocol port. Point the Home Assistant Wyoming integration here." Type="Port" Display="always" Required="true" Mask="false">10800</Config>
   <Config Name="Voice Reference" Target="/voice" Default="/mnt/user/appdata/wyoming-chatterbox/voice" Mode="ro" Description="Folder holding your voice reference WAV (10-30s of clean speech). Filename must match --voice-ref in Post Arguments." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wyoming-chatterbox/voice</Config>
   <Config Name="Model Cache" Target="/cache" Default="/mnt/user/appdata/wyoming-chatterbox/cache" Mode="rw" Description="HuggingFace model cache (about 3.5GB, downloaded on first start)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wyoming-chatterbox/cache</Config>
+  <Config Name="Strip Markdown and emoji" Target="STRIP_MARKDOWN_EMOJI" Default="true|false" Mode="" Description="true leaves Markdown and emoji out of the speech; false lets Chatterbox try to pronounce them." Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="Loudness" Target="LOUDNESS" Default="-16" Mode="" Description="Loudness in LUFS every sentence is brought to (closer to 0 is louder). Ignored when --volume-boost is in Post Arguments." Type="Variable" Display="advanced" Required="false" Mask="false">-16</Config>
   <Config Name="NVIDIA_VISIBLE_DEVICES" Target="NVIDIA_VISIBLE_DEVICES" Default="all" Mode="" Description="GPU to use: 'all' or a GPU UUID from the Nvidia-Driver plugin page." Type="Variable" Display="always" Required="true" Mask="false">all</Config>
   <Config Name="NVIDIA_DRIVER_CAPABILITIES" Target="NVIDIA_DRIVER_CAPABILITIES" Default="compute,utility" Mode="" Description="NVIDIA driver capabilities exposed to the container." Type="Variable" Display="advanced" Required="true" Mask="false">compute,utility</Config>
   <Config Name="PYTORCH_CUDA_ALLOC_CONF" Target="PYTORCH_CUDA_ALLOC_CONF" Default="expandable_segments:True" Mode="" Description="PyTorch CUDA allocator setting (reduces VRAM fragmentation)." Type="Variable" Display="advanced" Required="false" Mask="false">expandable_segments:True</Config>

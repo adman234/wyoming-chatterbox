@@ -130,7 +130,7 @@ def move_to_device(model, device: str) -> None:
     the CUDA caching allocator cannot hand back, which showed up as ~1 GiB of
     extra reserved memory for Turbo and Nano. Trimmed on the CPU, only final
     weights reach the GPU. The voice-prep modules go last, so moving them back
-    to the CPU after prepare_voice frees the end of the allocation.
+    to the CPU after embedding the voices frees the end of the allocation.
     """
     model.t3.to(device)
     model.s3gen.flow.to(device)
@@ -142,15 +142,11 @@ def move_to_device(model, device: str) -> None:
     model.device = device
 
 
-def prepare_voice(model, voice_ref: str) -> None:
-    """Embed the reference voice, then free everything only that step needed.
+def embed_voice(model, voice_ref: str):
+    """Embed a reference voice and return the conditionals to generate with.
 
-    Voice preparation runs the S3 speech tokenizer, the CAMPPlus speaker
-    encoder and the voice encoder. Generation never uses them again, so they
-    are dropped (about 500 MiB; moving them to the CPU only shifted that into
-    host RAM). The CAMPPlus embedding also comes back
-    with its autograd graph attached, which keeps about 270 MiB of activations
-    alive, so it is detached. Changing the voice afterwards needs a restart.
+    The CAMPPlus embedding comes back with its autograd graph attached, which
+    keeps about 270 MiB of activations alive, so it is detached.
     """
     model.prepare_conditionals(voice_ref)
 
@@ -158,7 +154,16 @@ def prepare_voice(model, voice_ref: str) -> None:
     for key in gen:
         if torch.is_tensor(gen[key]):
             gen[key] = gen[key].detach()
+    return model.conds
 
+
+def drop_voice_encoders(model) -> None:
+    """Free the modules that only embed_voice needs, once every voice is embedded.
+
+    Those are the S3 speech tokenizer, the CAMPPlus speaker encoder and the voice
+    encoder: about 500 MiB. Moving them to the CPU only shifted that into host
+    RAM. Changing a voice afterwards needs a restart.
+    """
     # safe because load_model pointed S3Gen's device and dtype at the vocoder
     model.s3gen.tokenizer = None
     model.s3gen.speaker_encoder = None

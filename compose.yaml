@@ -11,10 +11,12 @@ services:
       - ${VOICE_REF_DIR}:/voice:ro
     environment:
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - STRIP_MARKDOWN_EMOJI=${STRIP_MARKDOWN_EMOJI:-true}
+      - LOUDNESS=${LOUDNESS:--16}
+      - VOLUME_BOOST=${VOLUME_BOOST:-}
     command: >
       --uri tcp://0.0.0.0:10800
       --voice-ref /voice/${VOICE_REF_FILE}
-      --volume-boost ${VOLUME_BOOST:-3.0}
       --device ${TORCH_DEVICE:-cuda}
     deploy:
       resources:

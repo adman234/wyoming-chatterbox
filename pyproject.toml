@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wyoming-chatterbox"
-version = "1.0.0"
+version = "1.1.0"
 description = "Wyoming protocol server for Chatterbox TTS with voice cloning"
 readme = "README.md"
 license = {text = "MIT"}
@@ -28,11 +28,13 @@ dependencies = [
     "chatterbox-tts",
     "torch",
     "torchaudio",
+    "numpy",
+    "pyloudnorm",
 ]
 
 [project.urls]
-Homepage = "https://github.com/sudoxnym/wyoming-chatterbox"
-Repository = "https://github.com/sudoxnym/wyoming-chatterbox"
+Homepage = "https://github.com/adman234/wyoming-chatterbox"
+Repository = "https://github.com/adman234/wyoming-chatterbox"
 
 [project.scripts]
 wyoming-chatterbox = "wyoming_chatterbox.__main__:main"

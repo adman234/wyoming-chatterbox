@@ -2,147 +2,167 @@
 
 import asyncio
 import logging
-import re
-
-import torch
 
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
+from wyoming.error import Error
 from wyoming.event import Event
-from wyoming.info import Attribution, Info, TtsProgram, TtsVoice, Describe
+from wyoming.info import Attribution, Describe, Info, TtsProgram, TtsVoice
 from wyoming.server import AsyncEventHandler
-from wyoming.tts import Synthesize
+from wyoming.tts import (
+    Synthesize,
+    SynthesizeChunk,
+    SynthesizeStart,
+    SynthesizeStop,
+    SynthesizeStopped,
+)
 
-from .model import release_memory
+from . import __version__
+from .text import SentenceSplitter, split_text
 
 _LOGGER = logging.getLogger(__name__)
 
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
-MIN_SENTENCE_CHARS = 20
 SAMPLE_WIDTH = 2  # 16-bit
 CHANNELS = 1
 
 
-def split_sentences(text: str) -> list[str]:
-    """Split text into sentences, merging short fragments into the next one."""
-    sentences, pending = [], ""
-    for piece in _SENTENCE_END.split(text.strip()):
-        pending = f"{pending} {piece}".strip()
-        if len(pending) >= MIN_SENTENCE_CHARS:
-            sentences.append(pending)
-            pending = ""
-    if pending:
-        if sentences:
-            sentences[-1] = f"{sentences[-1]} {pending}"
-        else:
-            sentences.append(pending)
-    return sentences
-
-
 class ChatterboxEventHandler(AsyncEventHandler):
-    """Event handler for Chatterbox TTS."""
+    """Speaks whole texts (synthesize) and replies that are still being written (synthesize-start)."""
 
-    def __init__(
-        self,
-        reader,
-        writer,
-        model,
-        generate_lock: asyncio.Lock,
-        sample_rate: int = 24000,
-        volume_boost: float = 3.0,
-    ):
+    def __init__(self, reader, writer, engine, generate_lock: asyncio.Lock, strip: bool = True):
         super().__init__(reader, writer)
-        self.model = model
+        self.engine = engine
         self.generate_lock = generate_lock
-        self.sample_rate = sample_rate
-        self.volume_boost = volume_boost
+        self.strip = strip
+        self._splitter: SentenceSplitter | None = None  # set while text is streaming in
+        self._voice: str | None = None
+        self._started = False  # AudioStart sent
+        self._failed = False
+        self._dirty = False  # memory to release
 
     async def handle_event(self, event: Event) -> bool:
         """Handle Wyoming protocol events."""
         if Describe.is_type(event.type):
-            info = Info(
-                tts=[
-                    TtsProgram(
-                        name="chatterbox",
-                        description="Chatterbox TTS with voice cloning",
-                        attribution=Attribution(
-                            name="Resemble AI",
-                            url="https://github.com/resemble-ai/chatterbox",
-                        ),
-                        installed=True,
-                        version="1.0.0",
-                        voices=[
-                            TtsVoice(
-                                name="custom",
-                                description="Custom cloned voice",
-                                attribution=Attribution(name="Custom", url=""),
-                                installed=True,
-                                version="1.0.0",
-                                languages=["en"],
-                            )
-                        ],
-                    )
-                ]
-            )
-            await self.write_event(info.event())
-            return True
+            await self.write_event(self._info().event())
 
-        if Synthesize.is_type(event.type):
-            synthesize = Synthesize.from_event(event)
-            text = synthesize.text
-            _LOGGER.info("Synthesizing: %s", text)
+        elif SynthesizeStart.is_type(event.type):
+            self._begin(SynthesizeStart.from_event(event).voice)
+            self._splitter = SentenceSplitter(self.strip)
 
-            await self.write_event(
-                AudioStart(
-                    rate=self.sample_rate, width=SAMPLE_WIDTH, channels=CHANNELS
-                ).event()
-            )
+        elif SynthesizeChunk.is_type(event.type):
+            if self._splitter is not None:
+                await self._speak(self._splitter.feed(SynthesizeChunk.from_event(event).text))
 
-            # Generate one sentence at a time in an executor: peak VRAM stays at
-            # the size of the longest sentence and the first audio arrives sooner.
-            # The model shares voice state between calls, so only one request
-            # generates at a time.
-            loop = asyncio.get_running_loop()
-            async with self.generate_lock:
-                try:
-                    try:
-                        for sentence in split_sentences(text):
-                            wav_tensor = await loop.run_in_executor(
-                                None, self.model.generate, sentence
-                            )
-                            await self._write_audio(wav_tensor)
-                    except Exception:
-                        # still close the stream, or the client waits for audio forever
-                        _LOGGER.exception("Synthesis failed: %s", text)
+        elif SynthesizeStop.is_type(event.type):
+            if self._splitter is not None:
+                pieces, self._splitter = self._splitter.flush(), None
+                await self._speak(pieces)
+                await self._finish(streamed=True)
 
-                    await self.write_event(AudioStop().event())
-                finally:
-                    # Hand activation, kv cache and host memory back between
-                    # requests. It takes ~100 ms, so it runs after AudioStop
-                    # (the client isn't kept waiting) and off the event loop.
-                    await loop.run_in_executor(None, release_memory)
-            _LOGGER.info("Synthesis complete")
-            return True
+        elif Synthesize.is_type(event.type):
+            # while streaming, Home Assistant also sends the whole text for older servers
+            if self._splitter is None:
+                synthesize = Synthesize.from_event(event)
+                self._begin(synthesize.voice)
+                await self._speak(split_text(synthesize.text, self.strip))
+                await self._finish()
 
         return True
 
-    async def _write_audio(self, wav_tensor: torch.Tensor) -> None:
-        """Send generated audio as int16 PCM chunks."""
-        wav_tensor = wav_tensor.cpu().squeeze()
-        if wav_tensor.dim() == 0:
-            wav_tensor = wav_tensor.unsqueeze(0)
+    async def disconnect(self) -> None:
+        """Release memory when the client leaves in the middle of a reply."""
+        await self._release()
 
-        # Apply volume boost and clamp
-        wav_tensor = torch.clamp(wav_tensor * self.volume_boost, -1.0, 1.0)
-        audio_data = (wav_tensor * 32767).to(torch.int16).numpy().tobytes()
+    def _begin(self, voice) -> None:
+        self._voice = voice.name if voice is not None else None
+        if self._voice is not None and self._voice not in self.engine.voices:
+            _LOGGER.warning("Unknown voice %s, using %s", self._voice, self.engine.voices[0])
+        self._started = self._failed = False
 
-        # Send audio in chunks (100ms each)
-        chunk_size = self.sample_rate * SAMPLE_WIDTH * CHANNELS // 10
-        for i in range(0, len(audio_data), chunk_size):
+    async def _speak(self, pieces: list[str]) -> None:
+        """Generate and send one piece at a time.
+
+        Peak VRAM stays at the size of the longest piece and the first audio
+        arrives sooner. The model holds state, so one piece generates at a time.
+        """
+        for piece in pieces:
+            if self._failed:
+                return
+            _LOGGER.info("Synthesizing: %s", piece)
+            self._dirty = True
+            try:
+                async with self.generate_lock:
+                    audio = await asyncio.get_running_loop().run_in_executor(
+                        None, self.engine.generate, piece, self._voice
+                    )
+            except Exception as err:
+                _LOGGER.exception("Synthesis failed: %s", piece)
+                self._failed = True
+                await self.write_event(
+                    Error(text=f"Speech generation failed: {err}", code=type(err).__name__).event()
+                )
+                return
+            await self._start_audio()
+            await self._write_audio(audio)
+
+    async def _start_audio(self) -> None:
+        if not self._started:
+            self._started = True
             await self.write_event(
-                AudioChunk(
-                    audio=audio_data[i : i + chunk_size],
-                    rate=self.sample_rate,
-                    width=SAMPLE_WIDTH,
-                    channels=CHANNELS,
+                AudioStart(
+                    rate=self.engine.sample_rate, width=SAMPLE_WIDTH, channels=CHANNELS
                 ).event()
             )
+
+    async def _finish(self, streamed: bool = False) -> None:
+        # sent after an error too, or a client that ignores errors waits forever
+        await self._start_audio()
+        await self.write_event(AudioStop().event())
+        if streamed:
+            await self.write_event(SynthesizeStopped().event())
+        _LOGGER.info("Synthesis %s", "failed" if self._failed else "complete")
+        await self._release()
+
+    async def _release(self) -> None:
+        """Release memory between requests: ~100 ms, so after AudioStop and off the event loop."""
+        if self._dirty:
+            self._dirty = False
+            async with self.generate_lock:
+                await asyncio.get_running_loop().run_in_executor(None, self.engine.release)
+
+    async def _write_audio(self, audio: bytes) -> None:
+        """Send PCM in chunks of 100 ms."""
+        rate = self.engine.sample_rate
+        size = rate // 10 * SAMPLE_WIDTH * CHANNELS
+        for i in range(0, len(audio), size):
+            await self.write_event(
+                AudioChunk(
+                    audio=audio[i : i + size], rate=rate, width=SAMPLE_WIDTH, channels=CHANNELS
+                ).event()
+            )
+
+    def _info(self) -> Info:
+        return Info(
+            tts=[
+                TtsProgram(
+                    name="chatterbox",
+                    description="Chatterbox TTS with voice cloning",
+                    attribution=Attribution(
+                        name="Resemble AI", url="https://github.com/resemble-ai/chatterbox"
+                    ),
+                    installed=True,
+                    version=__version__,
+                    supports_synthesize_streaming=True,
+                    voices=[
+                        TtsVoice(
+                            name=name,
+                            description="Custom cloned voice" if name == "custom" else name,
+                            attribution=Attribution(name="Custom", url=""),
+                            installed=True,
+                            version=__version__,
+                            languages=["en"],
+                        )
+                        for name in self.engine.voices
+                    ],
+                )
+            ]
+        )
