@@ -8,7 +8,7 @@ MIN_CHARS = 20
 MAX_CHARS = 300
 
 # Emoji and similar: not a word character, space, ASCII or common typographic punctuation.
-_SYMBOL = r"[^\w\s\x21-\x7e‘’“”«»¿¡–—…°]"
+_SYMBOL = r"[^\w\s\x21-\x7e‘’“”«»¿¡–\u2014…°]"
 
 # The end of a sentence or line. It only counts once the next word has started, so
 # "3.5" is never split and emoji after a sentence stay with that sentence, also when
