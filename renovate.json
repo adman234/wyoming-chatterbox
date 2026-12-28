@@ -51,9 +51,11 @@
       "allowedVersions": "<1"
     },
     {
-      "description": "numpy 1.26 has no wheels for Python 3.13 or newer, so Python moves only together with numpy",
-      "matchPackageNames": ["python"],
-      "allowedVersions": "<3.13"
+      "description": "numpy 1.26 has no wheels for Python 3.13 or newer, so Python moves only together with numpy. One PR for the image and the tests, reviewed by hand",
+      "matchDepNames": ["python"],
+      "allowedVersions": "<3.13",
+      "groupName": "Python",
+      "automerge": false
     }
   ]
 }
