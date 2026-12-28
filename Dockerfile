@@ -1,5 +1,5 @@
 # TORCH_CUDA=cu128 covers Turing up to Blackwell (RTX 50xx). Pascal (GTX 10xx) needs --build-arg TORCH_CUDA=cu126.
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 ARG TORCH_CUDA=cu128
 # torchvision and torchaudio must match torch exactly; Renovate updates all three in one PR.
