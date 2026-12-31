@@ -10,11 +10,12 @@ MAX_CHARS = 300
 # Emoji and similar: not a word character, space, ASCII or common typographic punctuation.
 _SYMBOL = r"[^\w\s\x21-\x7e‘’“”«»¿¡–\u2014…°]"
 
-# The end of a sentence or line. It only counts once the next word has started, so
+# {_SYMBOL} has no + of its own: inside a repeated group that takes twice as long for
+# every extra symbol. The end of a sentence or line. It only counts once the next word has started, so
 # "3.5" is never split and emoji after a sentence stay with that sentence, also when
 # the text arrives a few characters at a time.
 _BOUNDARY = re.compile(
-    rf"(?:[.!?…]+[\"')\]”’*_]*(?:\s*{_SYMBOL}+)*\s+|[ \t]*\n\s*)(?!{_SYMBOL})(?=\S)"
+    rf"(?:[.!?…]+[\"')\]”’*_]*(?:\s*{_SYMBOL})*\s+|[ \t]*\n\s*)(?!{_SYMBOL})(?=\S)"
 )
 _NOT_AN_END = re.compile(r"(?:^\s*\d{1,2}|(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|vs|e\.g|i\.e))\.\s*$")
 

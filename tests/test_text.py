@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from wyoming_chatterbox.text import MAX_CHARS, SentenceSplitter, split_text, strip_markdown_emoji
@@ -82,6 +84,14 @@ def test_long_text_is_split_without_loss(text):
     pieces = split_text(text)
     assert max(map(len, pieces)) <= MAX_CHARS + 20
     assert "".join("".join(pieces).split()) == "".join(text.split())
+
+
+@pytest.mark.parametrize("line", ["─" * 5000, "🎉" * 5000, "= " * 2500, "─ " * 2500])
+def test_a_long_run_of_symbols_is_quick(line):
+    start = time.monotonic()
+    split_text(f"Here is the list. {line}")
+    split_text(f"Wow!{line}x")
+    assert time.monotonic() - start < 5
 
 
 def test_short_and_empty():
